@@ -1,0 +1,135 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Чат поддержки — Круг Души</title><script src="https://cdn.tailwindcss.com"></script></head>
+<body class="bg-gray-900 text-gray-100">
+{% include "_sidebar.html" %}
+<main class="max-w-7xl mx-auto p-3 md:p-5">
+<header class="flex flex-wrap items-center justify-between gap-3 mb-4"><div><h1 class="text-xl md:text-2xl font-bold">💬 Поддержка</h1><p class="text-gray-400 text-sm">Переписка с участниками</p></div><nav class="flex gap-2"><a href="/support" class="bg-gray-700 px-3 py-2 rounded-lg text-sm">Все диалоги</a><a href="/dashboard" class="bg-gray-700 px-3 py-2 rounded-lg text-sm">Админка</a></nav></header>
+<div class="grid lg:grid-cols-[280px_1fr] gap-3" style="min-height:75vh">
+<aside class="bg-gray-800 rounded-xl p-3 space-y-2 lg:max-h-[82vh] lg:overflow-y-auto">
+<div class="text-gray-400 text-xs uppercase tracking-wide p-2">Диалоги</div>
+{% for chat in chats %}
+<a href="/support/{{ chat.id }}" class="block px-3 py-3 rounded-lg {% if chat.id==ticket.id %}bg-indigo-800{% else %}bg-gray-700/40 hover:bg-gray-700{% endif %}">
+<div class="font-semibold text-sm truncate">{{ chat.first_name or chat.username or ('Участник ' ~ chat.telegram_id) }}</div>
+<div class="text-xs text-gray-400 mt-1">#{{ chat.id }} · {{ statuses.get(chat.status,chat.status) }} · {{ chat.updated_at|tbilisi_time }}</div>
+</a>
+{% endfor %}
+</aside>
+<section class="bg-gray-800 rounded-xl flex flex-col min-h-[70vh] lg:h-[82vh] overflow-hidden">
+<div class="border-b border-gray-700 p-4 flex flex-wrap justify-between items-center gap-3">
+<div><h2 class="font-semibold">{{ ticket.first_name or ticket.username or ('Участник ' ~ ticket.telegram_id) }}</h2><a href="/subscriptions/users/{{ ticket.telegram_id }}" class="text-indigo-300 hover:underline text-xs">Telegram ID {{ ticket.telegram_id }} · Карточка</a></div>
+<div class="text-xs rounded-full bg-gray-700 px-3 py-2" id="status-label">{{ statuses.get(ticket.status,ticket.status) }}</div>
+</div>
+{% if request.query_params.get('sent') == 'fail' %}<div class="bg-red-900/50 p-2 text-red-200 text-sm">Telegram не доставил ответ. Используйте повторную отправку в сообщении.</div>{% endif %}
+{% if request.query_params.get('delete')=='done' %}<div class="bg-emerald-900/40 p-2 text-emerald-200 text-sm">Сообщение удалено в Telegram и отмечено в журнале.</div>
+{% elif request.query_params.get('delete')=='failed' %}<div class="bg-red-900/40 p-2 text-red-200 text-sm">Telegram не разрешил удалить сообщение. В истории оно сохранено.</div>{% endif %}
+<div id="chat-messages" class="flex-1 min-h-64 overflow-y-auto p-4 space-y-4" aria-live="polite">
+{% for m in messages %}
+<div class="flex {% if m.actor=='user' %}justify-start{% else %}justify-end{% endif %}" data-message-id="{{ m.id }}">
+<div class="rounded-2xl px-4 py-3 max-w-[90%] md:max-w-[80%] {% if m.actor=='user' %}bg-gray-700{% else %}bg-indigo-900{% endif %}">
+<div class="text-xs text-gray-300 mb-1">{{ 'Участник' if m.actor=='user' else 'Вы' }} · {{ m.created_at|tbilisi_time }}</div>
+{% if m.media_type=='photo' and m.file_id %}<a target="_blank" href="/support/media/{{ m.id }}"><img class="rounded-lg max-h-64 max-w-full" loading="lazy" src="/support/media/{{ m.id }}" alt="Фото участника"></a>{% endif %}
+{% if m.media_type=='voice' and m.file_id %}<audio controls preload="none" class="max-w-full"><source src="/support/media/{{ m.id }}" type="audio/ogg"></audio>{% endif %}
+{% if m.media_type=='document' and m.file_id %}<a href="/support/media/{{ m.id }}" target="_blank" class="text-sky-300 underline">📎 Открыть вложение</a>{% endif %}
+{% if m.body %}<p class="text-sm whitespace-pre-wrap break-words">{{ m.body }}</p>{% endif %}
+{% if m.deleted_at %}<span class="text-xs text-amber-200">Удалено у пользователя · {{ m.deleted_by }}</span>
+{% elif m.id in support_deletable_ids %}
+<form action="/support/{{ ticket.id }}/delete/{{ m.id }}" method="post" class="mt-2"
+onsubmit="return confirm('Удалить сообщение из Telegram-чата пользователя? Это нельзя отменить.')">
+<input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+<input type="hidden" name="confirm" value="DELETE_BOTH">
+<button class="text-xs text-red-200 hover:text-white underline">🗑 Удалить у пользователя</button>
+</form>{% endif %}
+{% if m.delivery_status=='failed' %}<form action="/support/{{ ticket.id }}/retry/{{ m.id }}" method="post" class="mt-2"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="text-xs text-red-200 underline">Не доставлено · повторить</button></form>{% endif %}
+</div></div>
+{% else %}<p class="text-gray-400 text-sm">Сообщений пока нет.</p>{% endfor %}
+</div>
+{% if ticket.status!='closed' %}
+<form method="post" action="/support/{{ ticket.id }}/reply" class="border-t border-gray-700 p-3 flex gap-2 items-end" id="chat-form">
+<input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+<textarea id="chat-input" name="body" rows="2" required maxlength="3000" placeholder="Сообщение участнику…" class="bg-gray-900 border border-gray-700 rounded-xl p-3 flex-1 min-w-0 resize-none focus:outline-none focus:border-indigo-500"></textarea>
+<button type="submit" class="bg-indigo-600 hover:bg-indigo-500 px-4 py-3 rounded-xl font-semibold">Отправить ➤</button>
+</form>
+{% else %}<div class="border-t border-gray-700 p-4 text-sm text-gray-400">Диалог закрыт. Можно снова открыть ниже.</div>{% endif %}
+<div class="px-3 py-2 border-t border-gray-700 flex flex-wrap gap-2 items-center">
+<span class="text-xs text-gray-400 mr-2">Управление:</span>
+{% for key,label in {'open':'Открыть','pending':'Отложить','closed':'Завершить диалог'}.items() %}
+<form method="post" action="/support/{{ ticket.id }}/status"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="status" value="{{ key }}"><button {% if ticket.status==key %}disabled{% endif %} class="text-xs rounded-lg px-3 py-2 {% if ticket.status==key %}bg-indigo-900 opacity-60{% else %}bg-gray-700 hover:bg-gray-600{% endif %}">{{ label }}</button></form>
+{% endfor %}
+</div></section></div></main>
+<script>
+(()=> {
+  const box=document.getElementById('chat-messages');
+  const ticketId={{ ticket.id }};
+  let lastId=Number(box.querySelector('[data-message-id]:last-of-type')?.dataset.messageId||0);
+  const ids=[...box.querySelectorAll('[data-message-id]')].map(el=>Number(el.dataset.messageId));
+  if(ids.length)lastId=Math.max(...ids);
+  box.scrollTop=box.scrollHeight;
+  function append(m){
+    if(box.querySelector('[data-message-id="'+m.id+'"]'))return;
+    const outer=document.createElement('div');
+    outer.className='flex '+(m.actor==='user'?'justify-start':'justify-end');
+    outer.dataset.messageId=m.id;
+    const bubble=document.createElement('div');
+    bubble.className='rounded-2xl px-4 py-3 max-w-[90%] md:max-w-[80%] '+(m.actor==='user'?'bg-gray-700':'bg-indigo-900');
+    const meta=document.createElement('div');
+    meta.className='text-xs text-gray-300 mb-1';
+    meta.textContent=(m.actor==='user'?'Участник':'Вы')+' · '+m.time;
+    bubble.appendChild(meta);
+    if(m.has_file){
+      const url='/support/media/'+m.id;
+      if(m.media_type==='photo'){
+        const a=document.createElement('a');a.href=url;a.target='_blank';
+        const img=document.createElement('img');img.src=url;img.alt='Фото';img.className='rounded-lg max-h-64 max-w-full';a.appendChild(img);bubble.appendChild(a);
+      } else if(m.media_type==='voice'){
+        const audio=document.createElement('audio');audio.controls=true;audio.src=url;audio.className='max-w-full';bubble.appendChild(audio);
+      } else if(m.media_type==='document'){
+        const a=document.createElement('a');a.href=url;a.target='_blank';a.rel='noopener';a.textContent='📎 Открыть вложение';a.className='text-sky-300 underline';bubble.appendChild(a);
+      }
+    }
+    if(m.body){const p=document.createElement('p');p.className='text-sm whitespace-pre-wrap break-words';p.textContent=m.body;bubble.appendChild(p);}
+    if(m.deleted_at){const tag=document.createElement('small');tag.textContent='Удалено у пользователя';tag.className='text-amber-200';bubble.appendChild(tag);}
+    else if(m.can_delete){
+      const form=document.createElement('form');
+      form.method='post';form.action='/support/'+ticketId+'/delete/'+m.id;
+      form.className='mt-2';form.onsubmit=()=>confirm('Удалить сообщение у пользователя в Telegram?');
+      const csrf=document.createElement('input');csrf.type='hidden';csrf.name='csrf_token';csrf.value={{ csrf_token|tojson }};
+      const conf=document.createElement('input');conf.type='hidden';conf.name='confirm';conf.value='DELETE_BOTH';
+      const button=document.createElement('button');button.className='text-xs text-red-200 underline';button.textContent='🗑 Удалить у пользователя';
+      form.append(csrf,conf,button);bubble.appendChild(form);
+    }
+    if(m.delivery_status==='failed'){
+      const err=document.createElement('small');err.className='text-red-200';err.textContent='Не доставлено — обновите страницу для повтора';bubble.appendChild(err);
+    }
+    outer.appendChild(bubble);box.appendChild(outer);lastId=Math.max(lastId,m.id);
+  }
+  async function refresh(){
+    if(document.hidden)return;
+    try{
+      const resp=await fetch('/support/'+ticketId+'/messages?after='+lastId,{credentials:'same-origin',cache:'no-store'});
+      if(!resp.ok)return;
+      const data=await resp.json();
+      const nearEnd=box.scrollHeight-box.scrollTop-box.clientHeight<150;
+      data.messages.forEach(append);
+      for(const id of (data.deleted_ids||[])){
+        const node=box.querySelector('[data-message-id="'+id+'"]');
+        if(node && node.dataset.deleted!=='1'){
+          const bubble=node.firstElementChild;
+          if(bubble){
+            bubble.replaceChildren();
+            const label=document.createElement('span');
+            label.className='text-gray-300 italic text-sm';
+            label.textContent='🗑 Сообщение удалено из Telegram';
+            bubble.appendChild(label);
+          }
+          node.dataset.deleted='1';
+        }
+      }
+      if(nearEnd)box.scrollTop=box.scrollHeight;
+    }catch(e){/* next poll retries */}
+  }
+  setInterval(refresh,4000);
+  document.getElementById('chat-input')?.addEventListener('keydown',e=>{
+    if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();document.getElementById('chat-form')?.requestSubmit();}
+  });
+})();
+</script></body></html>

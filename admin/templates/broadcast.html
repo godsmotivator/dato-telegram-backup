@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Рассылки — Telegram</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-900 min-h-screen text-white">
+{% include "_sidebar.html" %}
+<main class="max-w-5xl mx-auto p-5 md:p-8 space-y-6">
+<header class="flex flex-wrap items-center justify-between gap-4">
+  <div><h1 class="text-3xl font-bold">📨 Рассылки</h1>
+  <p class="mt-1 text-sm text-gray-400">Информационные сообщения зарегистрированным пользователям</p></div>
+  <a href="/dashboard" class="px-4 py-2 bg-gray-700 rounded-lg">← В админ-панель</a>
+</header>
+<section class="grid grid-cols-3 gap-3">
+  <div class="rounded-lg bg-gray-800 p-4"><div class="text-gray-400 text-xs">Нажали /start</div><div class="text-2xl font-bold">{{ counts.started }}</div></div>
+  <div class="rounded-lg bg-gray-800 p-4"><div class="text-gray-400 text-xs">Приняли оферту</div><div class="text-2xl font-bold">{{ counts.accepted }}</div></div>
+  <div class="rounded-lg bg-gray-800 p-4"><div class="text-gray-400 text-xs">Нажали подписку</div><div class="text-2xl font-bold">{{ counts.clicked }}</div></div>
+</section>
+<details id="new-broadcast" open class="bg-gray-800 border border-gray-700 rounded-xl overflow-hidden group">
+<summary class="cursor-pointer select-none list-none flex items-center justify-between gap-4 p-4 md:p-5 hover:bg-gray-700/50">
+<span class="font-semibold text-lg">✉️ Новая рассылка</span>
+<span class="text-gray-400 text-xl group-open:rotate-180 transition-transform" aria-hidden="true">⌄</span>
+</summary>
+<div class="p-4 md:p-5 space-y-4">
+  <h2 class="text-xl font-semibold">Новая рассылка</h2>
+  <p class="text-sm text-gray-400">Сообщения отправляются только пользователям, которые взаимодействовали с ботом и не отписались. Не используйте для нежелательной рекламы.</p>
+  <form method="post" action="/broadcast/preview" class="space-y-4">
+    <p class="text-xs text-gray-400">Переменная {first_name} подставит имя пользователя при отправке.</p>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label class="block">Использовать сохранённый шаблон
+      <select id="template-picker" class="mt-1 block w-full bg-gray-700 rounded-lg p-3">
+        <option value="">Выберите шаблон (необязательно)</option>
+        {% for t in templates %}<option value="{{ t.id }}">{{ t.title }}</option>{% endfor %}
+      </select>
+    </label>
+    <label class="block">Получатели
+      <select name="audience" class="mt-1 block w-full bg-gray-700 rounded-lg p-3">
+        <option value="accepted" {{ 'selected' if not preview or preview.audience == 'accepted' else '' }}>Приняли оферту</option>
+        <option value="started" {{ 'selected' if preview and preview.audience == 'started' else '' }}>Все, кто нажал /start</option>
+        <option value="clicked" {{ 'selected' if preview and preview.audience == 'clicked' else '' }}>Нажали оформить подписку</option>
+        <option value="buyers" {{ 'selected' if preview and preview.audience == 'buyers' else '' }}>Подтверждённые покупатели</option>
+        <option value="active" {{ 'selected' if preview and preview.audience == 'active' else '' }}>С действующим доступом</option>
+        <option value="lifetime" {{ 'selected' if preview and preview.audience == 'lifetime' else '' }}>Постоянный доступ</option>
+        <option value="crm_tag" {{ 'selected' if preview and preview.audience == 'crm_tag' else '' }}>Участники с меткой</option>
+      </select>
+    </label>
+    <label class="block">Метка аудитории (используется, только если выбрано «Участники с меткой»)
+      <select name="tag" class="mt-1 block w-full bg-gray-700 rounded-lg p-3">
+        <option value="">Выбрать метку</option>
+        {% for t in crm_tags %}<option value="{{ t }}" {% if preview and preview.tag==t %}selected{% endif %}>{{ t }}</option>{% endfor %}
+      </select></label>
+    <label class="block">Текст сообщения (до 4000 символов)
+      <textarea id="broadcast-body" name="body" maxlength="4000" required rows="7" class="mt-1 block w-full bg-gray-700 rounded-lg p-3" placeholder="Напишите сообщение для участников...">{{ preview.body if preview else '' }}</textarea>
+    </label>
+    <div class="grid md:grid-cols-2 gap-3">
+      <label>Текст кнопки (необязательно)
+        <input name="button_text" maxlength="64" class="mt-1 block w-full p-3 rounded-lg bg-gray-700" placeholder="Открыть материал" value="{{ preview.button_text if preview else '' }}">
+      </label>
+      <label>Ссылка кнопки
+        <input name="button_url" type="url" class="mt-1 block w-full p-3 rounded-lg bg-gray-700" placeholder="https://..." value="{{ preview.button_url if preview else '' }}">
+      </label>
+    </div>
+    <button class="bg-blue-600 hover:bg-blue-500 px-5 py-3 rounded-lg font-semibold">Предварительный просмотр →</button>
+  </form>
+</div>
+</details>
+{% if preview %}
+<details id="broadcast-preview" open class="bg-gray-800 border border-gray-700 rounded-xl overflow-hidden group">
+<summary class="cursor-pointer select-none list-none flex items-center justify-between gap-4 p-4 md:p-5 hover:bg-gray-700/50">
+<span class="font-semibold text-lg">✅ Проверка перед отправкой</span>
+<span class="text-gray-400 text-xl group-open:rotate-180 transition-transform" aria-hidden="true">⌄</span>
+</summary>
+<div class="p-4 md:p-5 space-y-4">
+  <h2 class="text-xl font-semibold">Проверка перед отправкой</h2>
+  <p>Получателей сейчас: <strong>{{ preview.recipients }}</strong>. Перед отправкой будет создан отдельный список получателей с проверкой отписок и без повторов.</p>
+{% if preview.audience=='crm_tag' %}<p class="text-sm text-sky-300">Метка: {{ preview.tag }}</p>{% endif %}
+  <div class="max-w-xl whitespace-pre-wrap rounded-xl bg-gray-700 p-4 text-sm">{{ preview.body }}</div>
+  {% if preview.button_text %}<p class="text-blue-300 text-sm">Кнопка: {{ preview.button_text }} → {{ preview.button_url }}</p>{% endif %}
+  <form method="post" action="/broadcast/send" class="space-y-3">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="audience" value="{{ preview.audience }}">
+    <input type="hidden" name="tag" value="{{ preview.tag or '' }}">
+    <textarea name="body" class="hidden">{{ preview.body }}</textarea>
+    <input type="hidden" name="confirm" value="SEND">
+    <input type="hidden" name="button_text" value="{{ preview.button_text }}">
+    <input type="hidden" name="button_url" value="{{ preview.button_url }}">
+    <label class="block text-sm">Отложить до (необязательно; время Тбилиси)
+      <input type="datetime-local" name="schedule_at" class="block mt-2 rounded bg-gray-700 p-3">
+    </label>
+    <p class="text-amber-300 text-sm">После подтверждения рассылка попадёт в очередь. Отмены в этой версии нет.</p>
+    <button class="bg-amber-600 hover:bg-amber-500 px-5 py-3 rounded-lg font-semibold">Подтвердить отправку</button>
+  </form>
+</div>
+</details>
+{% endif %}
+<details id="broadcast-templates" class="bg-gray-800 border border-gray-700 rounded-xl overflow-hidden group">
+<summary class="cursor-pointer select-none list-none flex items-center justify-between gap-4 p-4 md:p-5 hover:bg-gray-700/50">
+<span class="font-semibold text-lg">📝 Библиотека шаблонов</span>
+<span class="text-gray-400 text-xl group-open:rotate-180 transition-transform" aria-hidden="true">⌄</span>
+</summary>
+<div class="p-4 md:p-5 space-y-4">
+  <h2 class="text-xl font-semibold">Библиотека шаблонов</h2>
+  <p class="text-sm text-gray-400">Редактируй тексты здесь; затем скопируй нужный шаблон в форму рассылки выше. Сохранение само по себе ничего не отправляет.</p>
+  <form method="post" action="/broadcast/template" class="grid gap-2 border border-gray-700 rounded-xl p-3">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input name="title" required maxlength="120" placeholder="Название нового шаблона" class="p-2 bg-gray-700 rounded">
+    <textarea name="body" required rows="3" maxlength="4000" placeholder="Текст нового шаблона" class="p-2 bg-gray-700 rounded"></textarea>
+    <button class="bg-blue-600 rounded px-4 py-2 justify-self-start">Добавить шаблон</button>
+  </form>
+  {% for template in templates %}
+  <form method="post" action="/broadcast/template" class="grid gap-2 border border-gray-700 rounded-xl p-3">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="template_id" value="{{ template.id }}">
+    <input name="title" required maxlength="120" class="p-2 bg-gray-700 rounded font-semibold" value="{{ template.title }}">
+    <textarea name="body" required rows="3" maxlength="4000" class="p-2 bg-gray-700 rounded">{{ template.body }}</textarea>
+    <button class="bg-gray-600 hover:bg-gray-500 px-3 py-2 rounded justify-self-start">Сохранить шаблон</button>
+  </form>
+  {% endfor %}
+</div>
+</details>
+<details id="broadcast-automation" class="bg-gray-800 border border-gray-700 rounded-xl overflow-hidden group">
+<summary class="cursor-pointer select-none list-none flex items-center justify-between gap-4 p-4 md:p-5 hover:bg-gray-700/50">
+<span class="font-semibold text-lg">⚙️ Автоматические напоминания</span>
+<span class="text-gray-400 text-xl group-open:rotate-180 transition-transform" aria-hidden="true">⌄</span>
+</summary>
+<div class="p-4 md:p-5 space-y-4">
+  <h2 class="text-xl font-semibold">Автоматические напоминания</h2>
+  <p class="text-sm text-gray-400">Три последовательных сценария включаются автоматически после обновления. Каждый этап отправляется максимум один раз и только если пользователь ещё не совершил следующее действие. События до включения не запускают старые напоминания. Оплату пока невозможно проверить без интеграции Tribute.</p>
+  {% for rule in rules %}
+  <form method="post" action="/broadcast/rule" class="grid gap-2 border border-gray-700 rounded-xl p-3">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="trigger" value="{{ rule.trigger }}">
+    <strong>{{ triggers[rule.trigger] }}</strong>
+    <textarea name="body" rows="3" required maxlength="4000" class="p-2 bg-gray-700 rounded">{{ rule.body }}</textarea>
+    <label class="flex items-center gap-2"><input type="checkbox" name="enabled" value="true" {{ 'checked' if rule.enabled else '' }}> Включён</label>
+    <button class="bg-indigo-600 hover:bg-indigo-500 px-3 py-2 rounded justify-self-start">Сохранить сценарий</button>
+  </form>
+  {% endfor %}
+</div>
+</details>
+<details id="broadcast-history" class="bg-gray-800 border border-gray-700 rounded-xl overflow-hidden group">
+<summary class="cursor-pointer select-none list-none flex items-center justify-between gap-4 p-4 md:p-5 hover:bg-gray-700/50">
+<span class="font-semibold text-lg">🕘 История рассылок</span>
+<span class="text-gray-400 text-xl group-open:rotate-180 transition-transform" aria-hidden="true">⌄</span>
+</summary>
+<div class="p-4 md:p-5 space-y-4">
+ <div class="flex flex-wrap justify-between gap-2 items-center">
+ <h2 class="text-xl font-semibold">История рассылок</h2>
+ <a class="text-blue-300 underline text-sm" href="/broadcast">Обновить статистику</a></div>
+ <div class="overflow-x-auto"><table class="w-full text-sm text-left">
+ <thead class="text-gray-300 border-b border-gray-600">
+ <tr><th class="py-2 pr-3">Дата (Тбилиси)</th><th class="py-2 pr-3">Аудитория</th><th class="py-2 pr-3">Сообщение</th><th class="py-2 pr-3">Статус</th><th class="py-2">Доставка</th></tr>
+ </thead><tbody>
+ {% for campaign in campaigns %}
+ <tr class="border-b border-gray-700">
+  <td class="py-3 pr-3 whitespace-nowrap">{{ campaign.created_at|tbilisi_time('%d.%m %H:%M') }}</td>
+  <td class="py-3 pr-3">{{ {'started':'/start','accepted':'Оферта','clicked':'Подписка'}.get(campaign.audience,campaign.audience) }}</td>
+  <td class="py-3 pr-3 max-w-xs break-words">{{ campaign.body[:100] }}{{ '…' if campaign.body|length > 100 else '' }}</td>
+  <td class="py-3 pr-3">{{ 'Завершена' if campaign.status == 'completed' else 'Отправляется' if campaign.status == 'sending' else 'В очереди' }}</td>
+  <td class="py-3 whitespace-nowrap">{{ campaign.sent }} / {{ campaign.total }} <span class="text-gray-400">(ошибки: {{ campaign.failed }})</span></td>
+ </tr>
+ {% else %}
+ <tr><td colspan="5" class="py-5 text-gray-400">Рассылок пока не было</td></tr>
+ {% endfor %}
+ </tbody></table></div>
+ <p class="text-xs text-gray-400">Сообщение считается доставленным после успешного ответа Telegram API. Это не означает, что пользователь его прочитал.</p>
+</div>
+</details>
+</main>
+<script>
+const savedTemplates = {{ templates | tojson }};
+function openBroadcastSectionFromHash() {
+  const id = decodeURIComponent(window.location.hash.substring(1));
+  const el = id && document.getElementById(id);
+  if (el && el.tagName === "DETAILS") el.open = true;
+}
+window.addEventListener("hashchange", openBroadcastSectionFromHash);
+openBroadcastSectionFromHash();
+document.getElementById("template-picker").addEventListener("change", function () {
+  const chosen = savedTemplates.find(t => String(t.id) === this.value);
+  if (!chosen) return;
+  const field = document.getElementById("broadcast-body");
+  if (field.value.trim() && !window.confirm("Заменить текущий текст выбранным шаблоном?")) return;
+  field.value = chosen.body;
+});
+</script>
+</body></html>

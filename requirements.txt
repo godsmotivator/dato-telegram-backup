@@ -1,0 +1,15 @@
+aiogram
+fastapi
+uvicorn[standard]
+sqlalchemy
+asyncpg
+jinja2
+python-dotenv
+passlib[bcrypt]
+python-jose
+aiohttp
+python-multipart
+websockets
+psycopg2-binary
+bcrypt
+greenlet

@@ -1,0 +1,410 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Карточка подписчика</title><script src="https://cdn.tailwindcss.com"></script></head>
+<body class="bg-gray-900 text-white">
+{% include "_sidebar.html" %}<main class="max-w-5xl mx-auto p-5 md:p-8 space-y-6">
+<header class="flex items-center justify-between gap-4"><div><h1 class="text-2xl font-bold">👤 {{ ([participant.first_name,participant.last_name]|select|join(' ')) or (participant.username or 'Участник') }}</h1><p class="text-gray-400">Telegram ID: {{ participant.telegram_id }}</p></div><a class="px-4 py-2 bg-gray-700 rounded" href="/subscriptions">← Подписки</a></header>
+<section class="grid sm:grid-cols-2 lg:grid-cols-4 gap-3" id="subscriber-summary">
+<div class="bg-gray-800 rounded-xl p-4"><div class="text-gray-400 text-xs">Право доступа</div><div class="font-semibold mt-2 text-lg {{ 'text-green-300' if access_summary.active else 'text-amber-300' }}">{{ 'Постоянный' if access_summary.permanent else 'Активен' if access_summary.active else 'Нет активного права' }}</div></div>
+<div class="bg-gray-800 rounded-xl p-4"><div class="text-gray-400 text-xs">Дата окончания</div><div class="font-semibold mt-2 text-lg">{{ access_summary.latest_expiry|tbilisi_time('%d.%m.%Y') if access_summary.latest_expiry and not access_summary.permanent else 'Без срока' if access_summary.permanent else '—' }}</div></div>
+<div class="bg-gray-800 rounded-xl p-4"><div class="text-gray-400 text-xs">Подтверждённых платежей</div><div class="font-semibold mt-2 text-lg">{{ access_summary.payment_count }}</div></div>
+<div class="bg-gray-800 rounded-xl p-4"><div class="text-gray-400 text-xs">Статус Telegram</div><div class="font-semibold mt-2 text-sm">{{ removal_diagnostics.telegram_status }}</div></div>
+</section>
+<div class="flex flex-wrap gap-2">
+<a class="rounded-lg bg-gray-700 hover:bg-gray-600 px-3 py-2 text-sm" href="#subscriber-renew">🔄 Продлить</a>
+<a class="rounded-lg bg-gray-700 hover:bg-gray-600 px-3 py-2 text-sm" href="#subscriber-grant">➕ Назначить</a>
+<a class="rounded-lg bg-gray-700 hover:bg-gray-600 px-3 py-2 text-sm" href="#subscriber-payments">💳 Платежи</a>
+<a class="rounded-lg bg-gray-700 hover:bg-gray-600 px-3 py-2 text-sm" href="#subscriber-notes">📝 Заметки</a>
+<a class="rounded-lg bg-gray-700 hover:bg-gray-600 px-3 py-2 text-sm" href="#subscriber-tasks">📅 Задачи</a>
+<a class="rounded-lg bg-gray-700 hover:bg-gray-600 px-3 py-2 text-sm" href="#subscriber-direct">✉️ Написать</a>
+<a class="rounded-lg bg-gray-700 hover:bg-gray-600 px-3 py-2 text-sm" href="#subscriber-timeline">📅 Взаимодействия</a>
+<a class="rounded-lg bg-gray-700 hover:bg-gray-600 px-3 py-2 text-sm" href="#subscriber-audit">📋 История</a>
+</div>
+<details id="subscriber-tasks" class="bg-gray-800 border border-gray-700 rounded-xl overflow-hidden" {% if request.query_params.get('task') %}open{% endif %}>
+<summary class="cursor-pointer select-none list-none p-5 font-semibold text-xl">📅 Задачи и напоминания ({{ crm_tasks|length }})</summary>
+<div class="p-5 pt-0 space-y-4">
+{% if request.query_params.get('task')=='created' %}<p class="text-emerald-300">Задача сохранена.</p>{% endif %}
+<form action="/crm/task/create" method="post" class="space-y-3 bg-gray-700/50 p-4 rounded-xl">
+<input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="telegram_id" value="{{ participant.telegram_id }}">
+<label class="block text-sm">Задача<input required name="title" maxlength="160" class="w-full bg-gray-700 rounded-lg p-3 mt-1" placeholder="Уточнить продление"></label>
+<label class="block text-sm">Описание<textarea name="details" maxlength="2000" rows="2" class="w-full bg-gray-700 rounded-lg p-3 mt-1"></textarea></label>
+<div class="grid sm:grid-cols-2 gap-3"><label class="block text-sm">Срок (Тбилиси)<input type="datetime-local" name="due_at" required class="w-full bg-gray-700 rounded-lg p-3 mt-1"></label>
+<label class="block text-sm">Ответственный<input name="assignee" maxlength="100" placeholder="По умолчанию — текущий администратор" class="w-full bg-gray-700 rounded-lg p-3 mt-1"></label></div>
+<label class="flex gap-2 items-center text-sm"><input type="checkbox" name="remind" value="true">Telegram-уведомление в день и время задачи (если включены общие уведомления)</label>
+<button class="bg-indigo-600 rounded-lg px-4 py-3">Создать задачу</button></form>
+{% for t in crm_tasks %}<div class="bg-gray-700/50 rounded-lg p-3 text-sm flex flex-wrap justify-between gap-3">
+<div><div class="font-semibold">{{ t.title }}</div><div class="text-gray-400">{{ t.due_at|tbilisi_time('%d.%m.%Y %H:%M') }} · {{ t.assignee }} · {{ t.status }}</div>{% if t.details %}<p class="mt-2">{{ t.details }}</p>{% endif %}</div>
+{% if t.status=='open' %}<form method="post" action="/crm/task/status"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="task_id" value="{{ t.id }}"><input type="hidden" name="telegram_id" value="{{ participant.telegram_id }}"><input type="hidden" name="status" value="done"><button class="text-emerald-300 underline">Завершить</button></form>{% endif %}
+</div>{% else %}<p class="text-gray-400 text-sm">Задач нет.</p>{% endfor %}
+<a href="/crm/tasks" class="text-sky-300 underline text-sm">Все задачи →</a>
+</div></details>
+<details id="subscriber-direct" class="bg-gray-800 border border-gray-700 rounded-xl overflow-hidden" {% if request.query_params.get('message') %}open{% endif %}>
+<summary class="cursor-pointer select-none list-none px-5 py-4 font-semibold text-xl">✉️ Персональное сообщение через бота</summary>
+<div class="p-5 pt-1 space-y-4">
+<p class="text-sm text-gray-400">Сообщение отправляется лично этому участнику через Telegram-бота. Это не массовая рассылка и не ответ в чате поддержки. Пользователь должен предварительно открыть бота и не блокировать его.</p>
+{% if request.query_params.get('message')=='sent' %}<p class="text-emerald-300 text-sm">Telegram принял сообщение к отправке.</p>
+{% elif request.query_params.get('message')=='failed' %}<p class="text-amber-300 text-sm">Отправить не удалось. Ошибка записана в историю, сообщение автоматически не повторяется.</p>
+{% elif request.query_params.get('message')=='duplicate' %}<p class="text-amber-300 text-sm">Повторная отправка этой формы заблокирована.</p>{% endif %}
+{% if request.query_params.get('delete')=='done' %}<p class="text-emerald-300 text-sm">Сообщение удалено из Telegram-чата пользователя; действие сохранено в журнале.</p>
+{% elif request.query_params.get('delete')=='failed' %}<p class="text-amber-300 text-sm">Telegram не разрешил удалить сообщение. В админке оно сохранено без изменений.</p>{% endif %}
+<form method="post" action="/subscriptions/message" class="space-y-3"
+onsubmit="return confirm('Отправить личное сообщение участнику {{ participant.telegram_id }} через Telegram-бота?')">
+<input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+<input type="hidden" name="telegram_id" value="{{ participant.telegram_id }}">
+<input type="hidden" name="request_key" value="{{ message_request_key }}">
+<input type="hidden" name="confirm" value="SEND_DIRECT">
+<label class="block text-sm mb-2">Шаблон сообщения
+<select class="block w-full bg-gray-700 rounded-lg p-3 mt-1" id="personal-template-selector">
+<option value="">Написать самостоятельно</option>
+{% for t in crm_templates %}<option value="{{ t.id }}">{{ t.title }}</option>{% endfor %}
+</select></label>
+<textarea id="personal-message-body" name="body" maxlength="2000" minlength="1" required rows="5" class="w-full bg-gray-700 rounded-lg p-3" placeholder="Текст личного сообщения без разметки"></textarea>
+<script>
+(function(){
+ const templates={{ crm_templates|tojson }};
+ const selector=document.getElementById('personal-template-selector');
+ const field=document.getElementById('personal-message-body');
+ selector.addEventListener('change',()=>{
+   const t=templates.find(x=>String(x.id)===selector.value);
+   if(!t)return;
+   const body=String(t.body||'').replaceAll('{first_name}',{{ (participant.first_name or 'друг')|tojson }});
+   if(body.length>2000){
+     alert('Этот шаблон превышает лимит личного сообщения (2000 символов).');
+     return;
+   }
+   if(field.value.trim()&&!confirm('Заменить написанное сообщение шаблоном?'))return;
+   field.value=body;
+ });
+})();
+</script>
+<p class="text-xs text-gray-400">Выбранный шаблон подставляет имя участника, но ничего не отправляет автоматически. Проверь текст перед отправкой.</p>
+<button class="bg-indigo-600 hover:bg-indigo-500 rounded-lg px-4 py-3">Отправить сообщение</button>
+</form>
+<div class="border-t border-gray-700 pt-3">
+<div class="flex flex-wrap justify-between items-center gap-2 mb-2">
+<h3 class="font-semibold">Последние персональные сообщения</h3>
+<a href="#subscriber-timeline" onclick="document.getElementById('subscriber-timeline').open=true" class="text-xs text-red-300 underline">Очистить историю ↓</a>
+</div>
+<div class="space-y-2 max-h-72 overflow-auto">
+{% for item in crm_messages %}
+<div class="bg-gray-700/60 rounded-lg p-3 text-sm"><div class="flex flex-wrap justify-between gap-2 text-xs text-gray-400"><span>{{ item.actor }} · {{ item.created_at|tbilisi_time }}</span>
+<span class="{{ 'text-emerald-300' if item.status=='sent' else 'text-amber-300' }}">{{ {'sent':'Отправлено','failed':'Ошибка доставки','pending':'Ожидает'}.get(item.status,item.status) }}</span></div>
+<div class="mt-2 whitespace-pre-wrap break-words">{{ item.message }}</div>
+{% if item.deleted_at %}<div class="text-xs text-amber-300 mt-2">Удалено у пользователя · {{ item.deleted_by }}</div>
+{% elif item.id in crm_deletable_ids %}
+<form method="post" action="/subscriptions/message/delete"
+onsubmit="return confirm('Удалить сообщение у пользователя в Telegram? Это действие нельзя отменить.')"
+class="mt-2">
+<input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+<input type="hidden" name="telegram_id" value="{{ participant.telegram_id }}">
+<input type="hidden" name="message_id" value="{{ item.id }}">
+<input type="hidden" name="confirm" value="DELETE_BOTH">
+<button class="text-xs text-red-300 hover:text-red-200 underline">🗑 Удалить у пользователя</button>
+</form>{% endif %}
+{% if item.error_reason %}<p class="text-xs text-amber-300 mt-2">Ошибка: {{ item.error_reason }}</p>{% endif %}</div>
+{% else %}<p class="text-gray-400 text-sm">Сообщений пока нет.</p>{% endfor %}
+</div></div></div></details>
+<details id="subscriber-timeline" class="bg-gray-800 border border-gray-700 rounded-xl overflow-hidden">
+<summary class="cursor-pointer select-none list-none px-5 py-4 font-semibold text-xl">📅 История взаимодействий ({{ crm_timeline|length }})</summary>
+<div class="p-5 pt-1 space-y-3">
+{% if request.query_params.get('history')=='cleared' %}<p class="rounded-lg bg-emerald-900/30 p-3 text-sm text-emerald-300">Видимая история очищена. Сообщения в Telegram, платежи и служебные журналы не изменены.</p>{% endif %}
+<div class="flex justify-end">
+<form method="post" action="/subscriptions/history/clear"
+ onsubmit="return confirm('Очистить видимую историю этого участника: личные сообщения и события? Сообщения в Telegram останутся, служебные журналы сохранятся. Продолжить?')">
+<input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+<input type="hidden" name="telegram_id" value="{{ participant.telegram_id }}">
+<input type="hidden" name="confirm" value="CLEAR_CRM_HISTORY">
+<button type="submit" class="text-sm text-red-300 hover:text-red-200 border border-red-800 px-3 py-2 rounded-lg">🗑 Очистить историю</button>
+</form>
+</div>
+<p class="text-xs text-gray-400">Объединённая история: доступ, проверенные платежи, поддержка, персональные сообщения и доставленные рассылки. Показываются последние 60 событий.</p>
+<div class="max-h-[520px] overflow-y-auto divide-y divide-gray-700">
+{% for item in crm_timeline %}
+<div class="py-3 flex flex-wrap gap-3 items-start">
+<div class="text-gray-400 text-xs whitespace-nowrap w-28">{{ item.happened_at|tbilisi_time('%d.%m.%Y %H:%M') }}</div>
+<div class="flex-1 min-w-0 text-sm">
+<div class="font-medium">{{ {'access':'🔑','payment':'💳','support':'🛟','support_message':'💬','direct':'✉️','broadcast':'📢'}.get(item.kind,'•') }} {{ item.description }}</div>
+<div class="text-gray-400 text-xs mt-1">{{ item.actor or 'Система' }}{% if item.status %} · {{ item.status }}{% endif %}</div>
+{% if item.detail %}<div class="text-gray-300 text-xs mt-1 whitespace-pre-wrap break-words">{{ item.detail }}</div>{% endif %}
+</div></div>
+{% else %}<p class="py-4 text-sm text-gray-400">Событий пока нет.</p>{% endfor %}
+</div></div></details>
+<section class="bg-gray-800 rounded-xl p-5 space-y-3" id="subscriber-notes">
+<h2 class="text-xl font-semibold">📝 Заметки и метки</h2>
+<p class="text-sm text-gray-400">Внутренние записи для администрации. Участник их не видит. Метки не подтверждают оплату и не меняют подписку.</p>
+{% if request.query_params.get('profile')=='saved' %}<p class="text-green-300 text-sm">Заметки и метки сохранены.</p>{% endif %}
+<form method="post" action="/subscriptions/profile" class="space-y-3">
+<input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+<input type="hidden" name="telegram_id" value="{{ participant.telegram_id }}">
+<label class="block text-sm">Метки (через запятую или с новой строки)
+<input name="tags" maxlength="1200" value="{{ admin_profile.tags }}" placeholder="VIP, Первопроходец, Обратная связь" class="mt-2 w-full p-3 rounded-lg bg-gray-700"></label>
+<label class="block text-sm">Примечание
+<textarea name="note" rows="4" maxlength="3000" class="mt-2 w-full p-3 rounded-lg bg-gray-700" placeholder="Внутренние заметки об участнике">{{ admin_profile.note }}</textarea></label>
+<div class="flex flex-wrap gap-3 items-center"><button class="bg-indigo-600 hover:bg-indigo-500 rounded-lg px-4 py-2">Сохранить заметки</button>
+{% if admin_profile.updated_at %}<span class="text-xs text-gray-400">Последнее изменение: {{ admin_profile.updated_by }} · {{ admin_profile.updated_at|tbilisi_time }}</span>{% endif %}</div>
+</form></section>
+<details class="bg-gray-800 border border-gray-700 rounded-xl overflow-hidden" id="subscriber-payments">
+<summary class="cursor-pointer select-none list-none px-5 py-4 font-semibold text-xl flex items-center justify-between gap-3"><span>💳 Подтверждённые платежи ({{ verified_payments|length }})</span><span class="text-gray-400">⌄</span></summary>
+<div class="p-5 pt-0 space-y-3">
+<p class="text-xs text-gray-400">Только платежи из реестра проверенных операций. Ручной доступ, тестовые ссылки и выбор тарифа сюда не относятся. История сохраняется даже после удаления платёжной системы.</p>
+<div class="overflow-x-auto"><table class="w-full text-sm text-left"><thead><tr class="text-gray-400 border-b border-gray-700"><th class="py-2 pr-3">Дата</th><th class="pr-3">Провайдер</th><th class="pr-3">Сумма</th><th class="pr-3">Статус</th><th>ID операции</th></tr></thead><tbody>
+{% for payment in verified_payments %}
+<tr class="border-b border-gray-700"><td class="py-3 pr-3 whitespace-nowrap">{{ payment.verified_at|tbilisi_time('%d.%m.%Y') }}</td><td class="pr-3">{{ payment.provider_name or payment.provider }}</td><td class="pr-3">{{ payment.amount if payment.amount is not none else '—' }} {{ payment.currency or '' }}</td><td class="pr-3">{{ {'paid':'Подтверждён','refunded':'Возврат','chargeback':'Оспорен'}.get(payment.payment_status,payment.payment_status) }}</td><td class="font-mono text-xs break-all">{{ payment.provider_payment_id }}</td></tr>
+{% else %}<tr><td colspan="5" class="py-4 text-gray-400">Подтверждённых платежей пока нет.</td></tr>{% endfor %}
+</tbody></table></div></div></details>
+<div class="bg-gray-800 border border-amber-700 rounded-xl p-4 text-sm">Доступ, платежи и фактическое членство в Telegram — разные состояния. Назначение права может отправить приглашение, а отзыв — исключить участника при выполнении условий. Ручные операции <strong>не считаются подтверждённой оплатой</strong>.</div>
+{% if request.query_params.get('revoke_result') == 'removed' %}
+<p class="rounded-lg bg-green-900/40 p-3 text-sm text-green-300">Доступ отозван. Участник исключён из Telegram-группы.</p>
+{% elif request.query_params.get('revoke_result') == 'other_access' %}
+<p class="rounded-lg bg-gray-800 p-3 text-sm text-amber-300">Доступ отозван, но участник остаётся в группе: у него есть другое действующее или запланированное право.</p>
+{% elif request.query_params.get('revoke_result') == 'not_managed' %}
+<p class="rounded-lg bg-gray-800 p-3 text-sm text-amber-300">Доступ отозван. Участник не исключён: он не находится под контролем бота и индивидуальный тест не включён.</p>
+{% elif request.query_params.get('revoke_result') in ['failed', 'unban_failed'] %}
+<p class="rounded-lg bg-red-900/40 p-3 text-sm text-red-300">Доступ отозван, но операция в Telegram завершилась ошибкой. Проверьте журнал службы бота и статус участника в группе.</p>
+{% elif request.query_params.get('revoke_result') == 'admin' %}
+<p class="rounded-lg bg-gray-800 p-3 text-sm text-amber-300">Доступ отозван, но администраторы Telegram-группы защищены от исключения.</p>
+{% elif request.query_params.get('revoke_result') == 'links_revoked' %}
+<p class="rounded-lg bg-green-900/40 p-3 text-sm text-green-300">Доступ отозван. Неиспользованные приглашения аннулированы. Вступление по прежним ссылкам больше не разрешено.</p>
+{% elif request.query_params.get('revoke_result') == 'already_out' %}
+<p class="rounded-lg bg-green-900/40 p-3 text-sm text-green-300">Доступ отозван. Участник отсутствует в группе, ранее выданные приглашения аннулированы.</p>
+{% elif request.query_params.get('revoke_result') == 'no_group' %}
+<p class="rounded-lg bg-gray-800 p-3 text-sm text-amber-300">Доступ отозван. Telegram-группа не подключена.</p>
+{% endif %}
+<details id="subscriber-invites" class="bg-gray-800 border border-gray-700 rounded-xl overflow-hidden">
+<summary class="cursor-pointer select-none list-none px-5 py-4 flex justify-between items-center gap-3 font-semibold text-xl"><span>🚪 Приглашение в Telegram-группу</span><span class="text-gray-400">⌄</span></summary><div class="px-5 pb-5 pt-1 space-y-3">
+
+<p class="text-sm text-gray-400">После назначения доступа система пробует отправить приглашение автоматически. Здесь можно отправить его повторно. Ссылка действует 20 минут и допускает одно вступление. Пользователь входит сразу, без заявки и одобрения администратора.</p>
+{% if request.query_params.get('invite') == 'sent' %}<p class="text-green-300">Приглашение отправлено пользователю.</p>{% endif %}
+{% if request.query_params.get('invite') == 'already_member' %}<p class="text-green-300">Пользователь уже находится в группе.</p>{% endif %}
+{% if request.query_params.get('invite') == 'failed' %}<p class="text-red-300">Доступ сохранён, но приглашение отправить не удалось. Проверьте, что бот может писать пользователю и имеет право приглашать в группу. Попробуйте кнопку ниже.</p>{% endif %}
+{% if request.query_params.get('invite') == 'not_configured' %}<p class="text-amber-300">Доступ сохранён, но группа ещё не подключена.</p>{% endif %}
+{% if request.query_params.get('invite') == 'no_access' %}<p class="text-amber-300">Не найден действующий доступ для отправки приглашения.</p>{% endif %}
+{% if tg_group.chat_id and can_invite %}
+<form method="post" action="/subscriptions/invite">
+<input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+<input type="hidden" name="telegram_id" value="{{ participant.telegram_id }}">
+<button class="bg-indigo-600 hover:bg-indigo-500 rounded px-4 py-3" onclick="return confirm('Отправить прямое приглашение этому участнику?')">📨 Отправить приглашение</button>
+</form>
+{% elif not tg_group.chat_id %}
+<p class="text-amber-300 text-sm">Сначала подключите Telegram-группу в разделе «Подписки».</p>
+{% else %}
+<p class="text-amber-300 text-sm">Для приглашения сначала назначьте участнику действующий доступ.</p>
+{% endif %}
+<div class="space-y-3">
+<div class="flex flex-wrap justify-between items-center gap-3">
+<h3 class="text-sm font-semibold">Последние приглашения</h3>
+{% if recent_invites %}
+<form method="post" action="/subscriptions/invites/history/clear"
+ onsubmit="return confirm('Скрыть историю использованных, отозванных и истёкших приглашений этого участника? Действующие ссылки останутся.');">
+<input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+<input type="hidden" name="telegram_id" value="{{ participant.telegram_id }}">
+<input type="hidden" name="confirm" value="CLEAR_INVITE_HISTORY">
+<button type="submit" class="rounded bg-red-800 hover:bg-red-700 px-3 py-2 text-sm">Очистить историю</button>
+</form>
+{% endif %}
+</div>
+{% if request.query_params.get('invites') == 'cleared' %}
+<p class="text-green-300 text-sm">История старых приглашений скрыта. Действующие ссылки сохранены.</p>
+{% endif %}
+<div class="max-h-64 overflow-y-auto overscroll-contain rounded-lg border border-gray-700 p-2 divide-y divide-gray-700">
+{% for i in recent_invites %}
+<details class="py-2 text-xs">
+<summary class="cursor-pointer flex flex-wrap items-center justify-between gap-2">
+<span class="font-medium">{{ i.created_at|tbilisi_time }} (Тбилиси)</span>
+<span class="text-gray-400">{{ {'issued':'Выдано','joined':'Использовано','revoked':'Отозвано'}.get(i.status,i.status) }}</span>
+</summary>
+<div class="pt-2 space-y-1 text-gray-400">
+<p>Истекает: {{ i.expires_at|tbilisi_time }} (Тбилиси)</p>
+{% if i.completed_at %}<p>Использовано: {{ i.completed_at|tbilisi_time }} (Тбилиси)</p>{% endif %}
+<p>Группа: {{ i.chat_id }}</p>
+</div>
+</details>
+{% else %}
+<p class="py-3 text-xs text-gray-400">История приглашений пуста.</p>
+{% endfor %}
+</div>
+<p class="text-xs text-gray-500">Очистка скрывает только старые приглашения из карточки, сохраняя их записи в базе. Действующие ссылки не изменяются.</p>
+</div>
+</div></details>
+<details id="subscriber-removal" class="bg-gray-800 border border-gray-700 rounded-xl overflow-hidden">
+<summary class="cursor-pointer select-none list-none px-5 py-4 flex justify-between items-center gap-3 font-semibold text-xl"><span>🧪 Тест исключения из группы</span><span class="text-gray-400">⌄</span></summary><div class="px-5 pb-5 pt-1 space-y-3">
+
+<div class="bg-gray-700 rounded-lg p-3 text-sm space-y-1">
+<p class="font-semibold">Диагностика исключения</p>
+<p>{{ removal_diagnostics.reason }}</p>
+{% if not removal_diagnostics.test_armed and not (removal_diagnostics.global_enabled and removal_diagnostics.managed) %}
+<p class="text-amber-200 font-medium">Важно: настройка «Без задержки» сама по себе не включает исключение. Для проверки этого конкретного аккаунта включите «Тест исключения» ниже и сохраните режим. Старые участники в общую автоматизацию автоматически не добавляются.</p>
+{% endif %}
+{% if removal_diagnostics.ready %}
+<p class="text-amber-200">Все условия по срокам выполнены. Если участник всё ещё в группе, проверьте права бота и журнал его службы.</p>
+{% endif %}
+<p class="text-gray-300">Индивидуальный тест: {{ 'готов' if removal_diagnostics.test_armed else (removal_diagnostics.test_status or 'не включён') }} · Под контролем общей автоматизации: {{ 'да' if removal_diagnostics.managed else 'нет' }}</p>
+<p class="text-gray-300">Статус в Telegram: {{ removal_diagnostics.telegram_status }}</p>
+<p class="text-gray-300">Бот может исключать: {{ 'да' if removal_diagnostics.bot_can_ban else 'нет / не удалось проверить' }}</p>
+<p class="text-gray-300">Общая автоматизация: {{ 'включена' if removal_diagnostics.global_enabled else 'выключена' }} · Льготный период: {{ removal_diagnostics.grace_hours }} ч.</p>
+{% if removal_diagnostics.remove_at %}
+<p class="text-gray-300">Не раньше: {{ removal_diagnostics.remove_at|tbilisi_time }} (Тбилиси)</p>
+{% endif %}
+</div>
+<p class="text-sm text-gray-400">Только для этого Telegram ID. Проверка примерно каждые 30 секунд. Применяется льготный период из общих настроек автоматизации (0, 24 или 72 часа). Исключение произойдёт после окончания ВСЕХ действующих сроков и льготного периода, если аккаунт не администратор группы. Для теста боту нужны права блокировать участников. По умолчанию выключено.</p>
+{% if removal_test %}
+<p>Режим: {{ 'Включён' if removal_test.enabled else 'Выключен' }} · Результат: {{ removal_test.status }}</p>
+{% if removal_test.status == 'removed' %}<p class="text-sm text-gray-400">Последнее исключение выполнено. После продления активного доступа тест автоматически перезапустится.</p>{% endif %}
+{% if removal_test.last_error %}<p class="text-red-300 text-sm">{{ removal_test.last_error }}</p>{% endif %}
+{% else %}<p class="text-amber-300">Тест выключен.</p>{% endif %}
+{% if tg_group.chat_id %}
+<form method="post" action="/subscriptions/removal-test" class="space-y-3">
+<input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+<input type="hidden" name="telegram_id" value="{{ participant.telegram_id }}">
+<input type="hidden" name="confirm" value="REMOVAL_TEST">
+<label class="flex items-center gap-2"><input type="checkbox" name="enabled" value="true" {{ 'checked' if removal_test and removal_test.enabled else '' }}> Включить тест для этого аккаунта</label>
+<button class="bg-amber-700 rounded px-4 py-2" onclick="return confirm('Включить или отключить тест исключения для данного Telegram ID?')">Сохранить режим</button>
+</form>
+{% endif %}
+</div></details>
+<details id="subscriber-selection" class="bg-gray-800 border border-gray-700 rounded-xl overflow-hidden">
+<summary class="cursor-pointer select-none list-none px-5 py-4 flex justify-between items-center gap-3 font-semibold text-xl"><span>Выбор тарифа в боте</span><span class="text-gray-400">⌄</span></summary><div class="px-5 pb-5 pt-1 space-y-3">
+{% if selection %}
+<p>Выбран: <strong>{{ selection.plan_name }}</strong></p>
+<p class="text-sm text-gray-400">Последний выбор: {{ selection.selected_at|tbilisi_time }} (Тбилиси) · Всего выборов: {{ selection.selection_count }}</p>
+{% else %}<p class="text-gray-400 text-sm">Пользователь пока не выбрал тариф.</p>{% endif %}
+<p class="text-xs text-gray-500">Выбор тарифа — не подтверждение оплаты.</p></div></details>
+<details id="subscriber-renew" open class="bg-gray-800 border border-gray-700 rounded-xl overflow-hidden">
+<summary class="cursor-pointer select-none list-none px-5 py-4 flex justify-between items-center gap-3 font-semibold text-xl"><span>🔄 Продлить доступ</span><span class="text-gray-400">⌄</span></summary><div class="px-5 pb-5 pt-1 space-y-3">
+
+<p class="text-sm text-gray-400">Если действующий доступ ещё не истёк, дни прибавляются к его окончанию. Если истёк — к текущему моменту. Продление сохраняется как ручное, не как оплата.</p>
+{% if request.query_params.get('renewed') == '1' %}
+<p class="text-green-300 text-sm">Срок доступа обновлён.</p>
+{% set notice = request.query_params.get('notice') %}
+{% if notice == 'notified' %}<p class="text-green-300 text-sm">Бот отправил участнику подтверждение продления.</p>
+{% elif notice == 'sent' %}<p class="text-green-300 text-sm">Участник был вне группы: бот отправил новую ссылку для вступления.</p>
+{% elif notice == 'already_member' %}<p class="text-green-300 text-sm">Участник уже состоит в группе.</p>
+{% elif notice == 'not_configured' %}<p class="text-amber-300 text-sm">Группа не подключена, но срок сохранён.</p>
+{% elif notice == 'no_access' %}<p class="text-amber-300 text-sm">Доступ сохранён, но действующее право не обнаружено.</p>
+{% elif notice in ['failed','message_failed'] %}<p class="text-amber-300 text-sm">Срок сохранён, но бот не смог отправить сообщение. Можно повторно отправить приглашение выше.</p>
+{% endif %}
+{% endif %}
+<form method="post" action="/subscriptions/renew" class="space-y-3">
+<input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+<input type="hidden" name="telegram_id" value="{{ participant.telegram_id }}">
+<input type="hidden" name="confirm" value="RENEW">
+<div class="grid md:grid-cols-2 gap-3">
+<label class="text-sm">Продлить на (дней)
+<select name="days" id="renew-days" class="mt-1 w-full rounded bg-gray-700 p-3">
+<option value="30">30 дней</option>
+<option value="90">90 дней</option>
+<option value="365">365 дней</option>
+<option value="7">7 дней</option>
+</select></label>
+<label class="text-sm">Причина (необязательно)
+<input type="text" name="reason" maxlength="500" placeholder="Например, продление вручную" class="mt-1 w-full rounded bg-gray-700 p-3"></label>
+</div>
+<p class="text-xs text-gray-400">Для произвольного срока можно заменить число дней в выпадающем списке через пункт ниже.</p>
+<label class="text-sm flex items-center gap-2"><input type="checkbox" id="renew-custom-toggle"> Указать свой срок</label>
+<input type="number" id="renew-custom-days" min="1" max="3650" placeholder="Количество дней" class="hidden w-full bg-gray-700 p-3 rounded">
+<button class="bg-green-700 px-4 py-3 rounded font-semibold" onclick="return confirm('Продлить срок доступа указанному участнику?')">Продлить доступ</button>
+</form>
+</div></details>
+<details id="subscriber-grant" open class="bg-gray-800 border border-gray-700 rounded-xl overflow-hidden">
+<summary class="cursor-pointer select-none list-none px-5 py-4 flex justify-between items-center gap-3 font-semibold text-xl"><span>Назначить доступ</span><span class="text-gray-400">⌄</span></summary><div class="px-5 pb-5 pt-1 space-y-3">
+<form method="post" action="/subscriptions/grant" class="grid gap-3">
+<input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="telegram_id" value="{{ participant.telegram_id }}"><input type="hidden" name="confirm" value="GRANT">
+<p class="text-sm text-gray-300">Назначаем доступ ко всему сообществу Telegram целиком, без отдельных разрешений.</p>
+<div class="grid md:grid-cols-2 gap-3">
+<label class="text-sm">Тип доступа<select id="grant-type" name="grant_type" class="block bg-gray-700 p-3 rounded mt-1 w-full"><option value="temporary">Временный</option><option value="lifetime">Постоянный</option><option value="gift">Подарочный</option><option value="trial">Пробный</option></select></label>
+</div><label class="text-sm">Действует по дату (включительно; Тбилиси)<input type="date" id="end-date" name="end_date" class="block bg-gray-700 p-3 rounded mt-1 w-full"></label>
+<label class="text-sm">Причина предоставления доступа<input type="text" maxlength="500" name="reason" class="block bg-gray-700 p-3 rounded mt-1 w-full" placeholder="Например, первопроходец, подарок, ручное продление"></label>
+<button onclick="return confirm('Подтвердить запись права доступа в базу?')" class="bg-indigo-600 hover:bg-indigo-500 rounded px-4 py-3 justify-self-start font-semibold">Назначить доступ</button></form></div></details>
+<details id="subscriber-access" class="bg-gray-800 border border-gray-700 rounded-xl overflow-hidden">
+<summary class="cursor-pointer select-none list-none px-5 py-4 flex justify-between items-center gap-3 font-semibold text-xl"><span>Доступ в сообщество</span><span class="text-gray-400">⌄</span></summary><div class="px-5 pb-5 pt-1 space-y-3">
+<div class="flex flex-wrap justify-between items-center gap-3">
+
+{% if grants|selectattr('revoked_at')|list %}
+<form method="post" action="/subscriptions/grants/history/clear"
+ onsubmit="return confirm('Скрыть старые отозванные доступы этого участника? Действующие права сохранятся.');">
+<input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+<input type="hidden" name="telegram_id" value="{{ participant.telegram_id }}">
+<input type="hidden" name="confirm" value="CLEAR_REVOKED_GRANTS">
+<button class="rounded bg-red-800 hover:bg-red-700 px-3 py-2 text-sm" type="submit">Очистить историю</button>
+</form>
+{% endif %}
+</div>
+{% if request.query_params.get('grants') == 'cleared' %}
+<p class="text-green-300 text-sm">История отозванных доступов скрыта. Действующие права сохранены.</p>
+{% endif %}
+<div class="max-h-80 overflow-y-auto overscroll-contain rounded-lg border border-gray-700 p-2 space-y-2">
+{% for g in grants %}
+<details class="rounded-lg bg-gray-700 group p-3" {{ 'open' if not g.revoked_at else '' }}>
+<summary class="cursor-pointer flex items-center justify-between gap-2">
+<span class="font-semibold">{{ {'lifetime':'Постоянный','temporary':'Временный','gift':'Подарочный','trial':'Пробный'}.get(g.grant_type,g.grant_type) }}</span>
+<span class="text-xs text-gray-300">{{ 'Отозвано' if g.revoked_at else ('Истекает: '+(g.ends_at|tbilisi_time) if g.ends_at else 'Без срока') }}</span>
+</summary>
+<div class="pt-3 mt-2 border-t border-gray-600 text-xs text-gray-300 space-y-2">
+<p>Причина: {{ g.reason or 'не указана' }} · Выдал: {{ g.created_by }}</p>
+{% if not g.revoked_at and g.ends_at and g.grant_type != 'lifetime' %}
+<form method="post" action="/subscriptions/grant/expiry" class="flex flex-wrap items-end gap-2">
+<input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+<input type="hidden" name="telegram_id" value="{{ participant.telegram_id }}">
+<input type="hidden" name="grant_id" value="{{ g.id }}">
+<input type="hidden" name="confirm" value="CHANGE_EXPIRY">
+<label class="text-sm">Новый срок (Тбилиси)<input type="datetime-local" name="end_at" required value="{{ g.ends_at|tbilisi_time('%Y-%m-%dT%H:%M') }}" class="block bg-gray-800 rounded p-2 mt-1"></label>
+<button class="bg-indigo-600 rounded px-3 py-2" onclick="return confirm('Изменить дату и время окончания доступа?')">Сохранить время</button>
+</form>
+{% endif %}
+{% if not g.revoked_at %}
+<form method="post" action="/subscriptions/revoke">
+<input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+<input type="hidden" name="telegram_id" value="{{ participant.telegram_id }}">
+<input type="hidden" name="grant_id" value="{{ g.id }}">
+<input type="hidden" name="confirm" value="REVOKE">
+<button onclick="return confirm('Отозвать это право? Операция фиксируется в журнале.')" class="px-3 py-2 rounded bg-red-700 text-sm">Отозвать доступ</button>
+</form>
+{% endif %}
+</div>
+</details>
+{% else %}<p class="text-gray-400 text-sm p-3">Назначенных прав пока нет.</p>{% endfor %}
+</div>
+<p class="text-xs text-gray-500">Нажмите на запись для подробностей. Очистка скрывает только отозванные доступы, не удаляя их из базы.</p>
+</div></details>
+<details id="subscriber-registered" class="bg-gray-800 border border-gray-700 rounded-xl overflow-hidden">
+<summary class="cursor-pointer select-none list-none px-5 py-4 flex justify-between items-center gap-3 font-semibold text-xl"><span>Учётные подписки</span><span class="text-gray-400">⌄</span></summary><div class="px-5 pb-5 pt-1 space-y-3"><p class="text-gray-400 text-sm">Учётные подписки из нашей базы; подтверждённые платежи показаны отдельно выше.</p>
+{% for s in subscriptions %}<div class="p-3 border-t border-gray-700 text-sm">{{ s.plan_name or 'Тариф не указан' }} · {{ s.status }} · {{ s.provider }} · {{ s.paid_until|tbilisi_time('%d.%m.%Y %H:%M') if s.paid_until else 'без подтверждённого периода' }}</div>{% else %}<p class="text-gray-400">Подписок пока нет.</p>{% endfor %}</div></details>
+<details id="subscriber-audit" class="bg-gray-800 border border-gray-700 rounded-xl overflow-hidden">
+<summary class="cursor-pointer select-none list-none px-5 py-4 flex justify-between items-center gap-3 font-semibold text-xl"><span>Журнал изменений</span><span class="text-gray-400">⌄</span></summary><div class="px-5 pb-5 pt-1 space-y-3">
+<div class="flex flex-wrap items-center justify-between gap-3">
+
+{% if audit %}
+<form method="post" action="/subscriptions/audit/clear"
+ onsubmit="return confirm('Очистить видимый журнал изменений ТОЛЬКО этого участника? Данные останутся в базе для аудита.');">
+<input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+<input type="hidden" name="telegram_id" value="{{ participant.telegram_id }}">
+<input type="hidden" name="confirm" value="CLEAR_MEMBER_AUDIT">
+<button type="submit" class="rounded bg-red-800 hover:bg-red-700 px-3 py-2 text-sm">Очистить журнал</button>
+</form>
+{% endif %}
+</div>
+{% if request.query_params.get('audit') == 'cleared' %}
+<p class="text-green-300 text-sm">Журнал этого участника очищен.</p>
+{% endif %}
+<div class="max-h-80 overflow-y-auto overscroll-contain rounded-lg border border-gray-700 px-3 divide-y divide-gray-700">
+{% for a in audit %}
+<details class="py-2 text-sm group">
+<summary class="cursor-pointer list-none flex items-center justify-between gap-3">
+<span class="font-medium break-words">{{ a.action }}</span>
+<span class="text-gray-400 text-xs shrink-0">{{ a.created_at|tbilisi_time }}</span>
+</summary>
+<div class="pt-2 text-gray-400 text-xs">Администратор: {{ a.actor }}</div>
+<div class="break-all text-xs text-gray-500 pt-1">{{ a.details }}</div>
+</details>
+{% else %}
+<p class="text-gray-400 text-sm py-4">История пуста.</p>
+{% endfor %}
+</div>
+<p class="text-gray-500 text-xs">Последние записи. Нажмите на запись для подробностей. Очистка скрывает прошлые записи этого участника, не удаляя их из базы.</p>
+</div></details>
+</main><script>function revealSubscriberSection(){
+  const target=document.getElementById(decodeURIComponent(location.hash.slice(1)));
+  if(target && target.tagName==='DETAILS')target.open=true;
+}
+window.addEventListener('hashchange',revealSubscriberSection);
+revealSubscriberSection();
+document.getElementById('grant-type').addEventListener('change',function(){const d=document.getElementById('end-date');d.disabled=this.value==='lifetime';if(d.disabled)d.value='';});const ct=document.getElementById('renew-custom-toggle'),cd=document.getElementById('renew-custom-days'),dd=document.getElementById('renew-days');
+ct.addEventListener('change',()=>{cd.classList.toggle('hidden',!ct.checked);if(ct.checked){dd.innerHTML='<option value="30">30 дней</option>';dd.hidden=true;cd.required=true;cd.name='days';dd.removeAttribute('name');}else{dd.hidden=false;cd.required=false;cd.removeAttribute('name');dd.name='days';dd.innerHTML='<option value="30">30 дней</option><option value="90">90 дней</option><option value="365">365 дней</option><option value="7">7 дней</option>';}});</script></body></html>

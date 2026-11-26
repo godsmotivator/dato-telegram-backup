@@ -1,0 +1,125 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Главная — Круг Души</title><script src="https://cdn.tailwindcss.com"></script></head>
+<body class="bg-[#0d1524] text-white min-h-screen">
+{% include "_sidebar.html" %}
+<main class="max-w-7xl mx-auto p-5 md:p-8 space-y-7">
+<header class="flex flex-wrap justify-between items-center gap-3">
+  <div><h1 class="text-3xl font-bold">Обзор системы</h1><p class="text-gray-400 mt-2 text-sm">Состояние подписок, обращений и активности «Круга Души»</p></div>
+  <div class="text-xs text-gray-400 bg-gray-800 rounded-lg px-3 py-2">Данные на момент открытия страницы</div>
+</header>
+<section class="grid grid-cols-2 xl:grid-cols-4 gap-3">
+  {% for label,value,href,accent in [
+    ('Всего пользователей',stats.total,'/users','text-white'),
+    ('Действующий доступ',overview.active_access,'/subscriptions?status=active#subscribers','text-emerald-300'),
+    ('Постоянный доступ',overview.lifetime,'/subscriptions?status=lifetime#subscribers','text-sky-300'),
+    ('Подтверждённые покупатели',overview.verified_buyers,'/subscriptions?buyers_only=true#subscribers','text-indigo-300'),
+    ('Истекают за 7 дней',overview.expiring_7d,'/subscriptions?status=expiring#subscribers','text-amber-300'),
+    ('Новых за 7 дней',stats.week,'/users','text-white'),
+    ('Обращения без ответа',overview.support_waiting,'/support','text-amber-300'),
+    ('Рассылки в очереди',overview.broadcasts_pending,'/broadcast','text-white')
+  ] %}
+  <a href="{{ href }}" class="block bg-[#1d293b] border border-slate-700/50 rounded-2xl p-4 hover:border-blue-500 transition-colors">
+    <div class="text-gray-400 text-xs md:text-sm">{{ label }}</div>
+    <div class="text-2xl md:text-3xl font-bold mt-2 {{ accent }}">{{ value }}</div>
+  </a>
+  {% endfor %}
+</section>
+<div class="grid xl:grid-cols-[1.3fr_1fr] gap-5">
+  <div class="space-y-5">
+    <section class="bg-[#1d293b] border border-slate-700/50 rounded-2xl p-5 space-y-4">
+      <div class="flex flex-wrap justify-between items-center gap-3"><h2 class="text-xl font-semibold">Центр внимания</h2><span class="text-xs text-gray-400">На основании записей базы</span></div>
+      {% if overview.support_waiting or overview.expiring_7d or overview.broadcasts_pending
+         or operations_status.overdue_tasks or operations_status.failed_recipients
+         or operations_status.tribute_attention or operations_status.failed_crm_alerts
+         or operations_status.expiry_failures or operations_status.reminder_problems %}
+      <div class="space-y-2">
+        {% if overview.support_waiting %}<a href="/support" class="block rounded-xl p-3 bg-amber-900/20 border border-amber-800 text-amber-200">💬 Обращений без ответа: {{ overview.support_waiting }} — открыть поддержку</a>{% endif %}
+        {% if overview.expiring_7d %}<a href="/subscriptions?status=expiring#subscribers" class="block rounded-xl p-3 bg-amber-900/20 border border-amber-800 text-amber-200">⏳ Подписки истекают в ближайшие 7 дней: {{ overview.expiring_7d }}</a>{% endif %}
+        {% if overview.broadcasts_pending %}<a href="/broadcast" class="block rounded-xl p-3 bg-indigo-900/20 border border-indigo-800 text-indigo-200">✉️ Рассылки ожидают обработки: {{ overview.broadcasts_pending }}</a>{% endif %}
+        {% if operations_status.overdue_tasks %}<a href="/crm/tasks" class="block rounded-xl p-3 bg-amber-900/20 border border-amber-800 text-amber-200">📅 Просроченные задачи участников: {{ operations_status.overdue_tasks }}</a>{% endif %}
+        {% if operations_status.failed_recipients or operations_status.failed_crm_alerts or operations_status.expiry_failures %}
+        <a href="/issues" class="block rounded-xl p-3 bg-red-900/20 border border-red-800 text-red-200">⚠️ Неудачные доставки: {{ operations_status.failed_recipients + operations_status.failed_crm_alerts + operations_status.expiry_failures }}</a>{% endif %}
+        {% if operations_status.reminder_problems %}
+        <a href="/automations#reminder-deliveries" class="block rounded-xl p-3 bg-amber-900/20 border border-amber-800 text-amber-200">⏰ Напоминания в очереди или с ошибками отправки: {{ operations_status.reminder_problems }} — посмотреть детали</a>{% endif %}
+        {% if operations_status.tribute_attention %}<a href="/subscriptions/tribute-events" class="block rounded-xl p-3 bg-amber-900/20 border border-amber-800 text-amber-200">💳 События Tribute, требующие проверки: {{ operations_status.tribute_attention }}</a>{% endif %}
+      </div>
+      {% else %}<p class="text-sm text-gray-300 bg-slate-800 rounded-lg p-4">По отслеживаемым показателям нет задач, требующих внимания.</p>{% endif %}
+      <p class="text-xs text-gray-500">Ошибки доставки и мониторинга проверяются в соответствующих разделах, а не считаются автоматически исправными.</p>
+    </section>
+    <section class="bg-[#1d293b] border border-slate-700/50 rounded-2xl p-5 space-y-4">
+      <div class="flex flex-wrap justify-between items-center gap-3"><h2 class="text-xl font-semibold">Последние события</h2><a href="/events" class="text-sm text-sky-300 hover:underline">Все события →</a></div>
+      <div class="divide-y divide-slate-700/60">
+        {% for e in recent_events %}
+        <div class="flex gap-3 py-3 items-start">
+          <span class="rounded-lg bg-slate-700/60 px-2 py-1">{{ {'registered':'👤','access':'🔑','payment':'💳','support':'💬'}.get(e.kind,'•') }}</span>
+          <div class="flex-1 min-w-0"><div class="text-sm font-medium">{{ e.description }}</div>
+            {% if e.telegram_id %}<a class="text-xs text-sky-300 hover:underline" href="/subscriptions/users/{{ e.telegram_id }}">Telegram ID: {{ e.telegram_id }}</a>{% endif %}
+          </div>
+          <span class="text-xs text-gray-400 whitespace-nowrap">{{ e.occurred_at|tbilisi_time('%d.%m %H:%M') }}</span>
+        </div>
+        {% else %}<p class="py-3 text-gray-400 text-sm">Событий пока нет.</p>{% endfor %}
+      </div>
+    </section>
+  </div>
+  <div class="space-y-5">
+    <section class="bg-[#1d293b] border border-slate-700/50 rounded-2xl p-5 space-y-4">
+      <h2 class="text-xl font-semibold">Состояние компонентов</h2>
+      {% set fresh = health.state == 'fresh' %}
+      {% set issues = health.details.get('issues',[]) if fresh else [] %}
+      {% set services = health.details.get('services',[]) if fresh else [] %}
+      {% set bot_units = services|select('equalto','dato-telegram-bot.service')|list %}
+      {% set admin_units = services|select('equalto','dato-telegram-admin.service')|list %}
+      {% set failed_service = 'Service not active: dato-telegram-bot.service' in issues %}
+      {% set failed_admin = 'Service not active: dato-telegram-admin.service' in issues %}
+      <p class="text-xs text-gray-400">
+        {% if health.checked_at %}
+          Последняя проверка: {{ health.checked_at|tbilisi_time('%d.%m.%Y %H:%M') }}
+          {% if not fresh %}<span class="text-amber-300"> · данные устарели</span>{% endif %}
+        {% else %}Мониторинг ещё не передал результаты{% endif %}
+      </p>
+      <div class="space-y-3 text-sm">
+        <div class="flex flex-wrap justify-between gap-3"><span>PostgreSQL</span><span class="text-emerald-300">● Запрос выполнен</span></div>
+        <div class="flex flex-wrap justify-between gap-3"><span>Telegram-бот</span>
+        {% if not fresh %}<span class="text-gray-400">Нет свежих данных</span>
+        {% elif not bot_units %}<span class="text-gray-400">Проверка не настроена</span>
+        {% elif failed_service %}<span class="text-red-300">● Служба не работает</span>
+        {% elif 'Recent error logs for service: dato-telegram-bot.service' in issues %}<span class="text-amber-300">● Есть ошибки в журнале</span>
+        {% else %}<span class="text-emerald-300">● Служба активна</span>{% endif %}</div>
+        <div class="flex flex-wrap justify-between gap-3"><span>Админ-панель</span>
+        {% if not fresh %}<span class="text-gray-400">Нет свежих данных</span>
+        {% elif 'Admin HTTPS endpoint is unavailable' in issues %}<span class="text-red-300">● HTTPS недоступен</span>
+        {% elif admin_units and failed_admin %}<span class="text-red-300">● Служба не работает</span>
+        {% elif 'Recent error logs for service: dato-telegram-admin.service' in issues %}<span class="text-amber-300">● Есть ошибки в журнале</span>
+        {% else %}<span class="text-emerald-300">● HTTPS отвечает</span>{% endif %}</div>
+        <div class="flex flex-wrap justify-between gap-3"><span>Резервные копии</span>
+        {% if not fresh %}<span class="text-gray-400">Нет свежих данных</span>
+        {% elif not health.details.get('backup_at') %}<span class="text-red-300">● Нет резервной копии</span>
+        {% elif not health.details.get('backup_ok',False) %}<span class="text-amber-300">● Нужна проверка копии</span>
+        {% else %}<span class="text-emerald-300">● Копия проверена</span>{% endif %}</div>
+        {% if fresh and health.details.get('backup_at') %}
+        <p class="text-xs text-gray-400">Последний архив: {{ health.details.get('backup_at')[:10] }} (UTC)</p>{% endif %}
+        <div class="flex flex-wrap justify-between gap-3"><span>Webhook и платежи</span><a href="/subscriptions/tribute-events" class="text-sky-300">Журнал событий →</a></div>
+      </div>
+      {% if fresh and issues %}
+      <div class="bg-amber-900/20 border border-amber-800 rounded-lg p-3 text-sm"><strong class="text-amber-300">Обнаруженные проблемы:</strong>
+      <ul class="mt-2 text-gray-300 list-disc pl-5">{% for issue in issues %}<li>{{ issue }}</li>{% endfor %}</ul></div>
+      {% endif %}
+      <p class="text-xs text-gray-500">Результаты получены от системного мониторинга. Если проверка не запускалась более 45 минут, статус не считается актуальным.</p>
+    </section>
+    <section class="bg-[#1d293b] border border-slate-700/50 rounded-2xl p-5 space-y-4">
+      <h2 class="text-xl font-semibold">Быстрые действия</h2>
+      <div class="grid sm:grid-cols-2 xl:grid-cols-1 gap-2 text-sm">
+        <a href="/subscriptions" class="rounded-lg bg-slate-700/50 hover:bg-slate-700 p-3">💳 Управлять подписками</a>
+        <a href="/broadcast#new-broadcast" class="rounded-lg bg-slate-700/50 hover:bg-slate-700 p-3">✉️ Создать рассылку</a>
+        <a href="/support" class="rounded-lg bg-slate-700/50 hover:bg-slate-700 p-3">💬 Открыть поддержку</a>
+        <a href="/settings/bot" class="rounded-lg bg-slate-700/50 hover:bg-slate-700 p-3">⚙️ Настроить бота</a>
+      </div>
+    </section>
+    <section class="bg-[#1d293b] border border-slate-700/50 rounded-2xl p-5 space-y-3">
+      <h2 class="text-xl font-semibold">Регистрация</h2>
+      <div class="flex justify-between text-sm"><span class="text-gray-400">Приняли оферту</span><span class="font-semibold">{{ stats.accepted }}</span></div>
+      <div class="flex justify-between text-sm"><span class="text-gray-400">Нажали оформление подписки</span><span class="font-semibold">{{ stats.subscription_clicked }}</span></div>
+      <div class="flex justify-between text-sm"><span class="text-gray-400">Новых сегодня</span><span class="font-semibold">{{ stats.today }}</span></div>
+    </section>
+  </div>
+</div>
+</main></body></html>

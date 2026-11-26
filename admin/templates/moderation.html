@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="ru">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Модерация группы</title><script src="https://cdn.tailwindcss.com"></script></head>
+<body class="bg-gray-900 min-h-screen text-white">
+{% include "_sidebar.html" %}
+<main class="max-w-4xl mx-auto p-5 md:p-8 space-y-5">
+<header class="flex flex-wrap items-center justify-between gap-3">
+<div><h1 class="text-2xl md:text-3xl font-bold">🧹 Модерация Telegram-группы</h1>
+<p class="mt-1 text-sm text-gray-400">Уборка системных сообщений, не затрагивающая обычную переписку</p></div>
+<a href="/dashboard" class="px-4 py-2 bg-gray-700 hover:bg-gray-600 rounded-lg">← Админка</a>
+</header>
+<section class="grid sm:grid-cols-3 gap-3">
+<div class="bg-gray-800 rounded-xl p-4"><div class="text-xs text-gray-400">Подключённая группа</div>
+<div class="font-semibold mt-2 break-words">{{ tg_group.chat_title or 'Не подключена' }}</div>
+{% if tg_group.chat_id %}<div class="font-mono text-xs text-gray-400 mt-1">{{ tg_group.chat_id }}</div>{% endif %}</div>
+<div class="bg-gray-800 rounded-xl p-4"><div class="text-xs text-gray-400">Удалено сообщений ботом</div>
+<div class="text-2xl font-semibold mt-2 text-emerald-300">{{ moderation_stats.deleted_total }}</div></div>
+<div class="bg-gray-800 rounded-xl p-4"><div class="text-xs text-gray-400">Не удалось удалить</div>
+<div class="text-2xl font-semibold mt-2 text-amber-300">{{ moderation_stats.failed_total }}</div></div>
+</section>
+{% if not tg_group.chat_id %}
+<p class="p-4 rounded-xl bg-amber-900/30 border border-amber-800 text-amber-200 text-sm">
+Сначала подключи группу в разделе «Подписки» → «Telegram-группа».</p>
+{% endif %}
+<section class="bg-gray-800 rounded-xl p-5 space-y-4">
+<div><h2 class="text-xl font-semibold">⚙️ Очистка служебных сообщений</h2>
+<p class="text-sm text-gray-400 mt-2">Бот удаляет только системные сообщения в подключённой группе. Сообщения участников, комментарии и обычные публикации не удаляются.</p></div>
+{% if request.query_params.get('saved') %}<p class="text-sm text-emerald-300 bg-emerald-900/20 p-3 rounded-lg">Настройки модерации сохранены.</p>{% endif %}
+<form method="post" action="/moderation/settings" class="space-y-4">
+<input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+<label class="flex items-start gap-3 p-3 bg-gray-700/60 rounded-lg"><input type="checkbox" class="mt-1" name="join_enabled" value="true" {{ 'checked' if moderation.join_enabled else '' }}>
+<span><strong>👋 Удалять уведомления о вступлении</strong><span class="block text-sm text-gray-300">«Пользователь присоединился к группе», в том числе по пригласительной ссылке.</span></span></label>
+<label class="flex items-start gap-3 p-3 bg-gray-700/60 rounded-lg"><input type="checkbox" class="mt-1" name="leave_enabled" value="true" {{ 'checked' if moderation.leave_enabled else '' }}>
+<span><strong>🚪 Удалять уведомления о выходе</strong><span class="block text-sm text-gray-300">«Пользователь покинул группу» или был исключён.</span></span></label>
+<label class="flex items-start gap-3 p-3 bg-gray-700/60 rounded-lg"><input type="checkbox" class="mt-1" name="pin_enabled" value="true" {{ 'checked' if moderation.pin_enabled else '' }}>
+<span><strong>📌 Удалять служебные уведомления о закреплении</strong><span class="block text-sm text-gray-300">Само закреплённое сообщение останется на месте, удалится только сервисная запись.</span></span></label>
+<label class="flex items-start gap-3 p-3 bg-gray-700/60 rounded-lg"><input type="checkbox" class="mt-1" name="other_enabled" value="true" {{ 'checked' if moderation.other_enabled else '' }}>
+<span><strong>🛠 Удалять прочие системные сообщения</strong><span class="block text-sm text-gray-300">Изменение названия, фотографии группы, таймера автоудаления и некоторые другие служебные события.</span></span></label>
+<button class="bg-indigo-600 hover:bg-indigo-500 rounded-lg px-5 py-3 font-semibold">Сохранить настройки</button>
+</form>
+</section>
+<details id="anti-spam" class="bg-gray-800 border border-gray-700 rounded-xl overflow-hidden" {% if request.query_params.get('content_saved') %}open{% endif %}>
+<summary class="cursor-pointer select-none list-none p-5 flex items-center justify-between gap-2">
+<span class="font-semibold text-xl">🛡 Антиспам и ограничения</span><span class="text-gray-400">⌄</span>
+</summary>
+<div class="p-5 pt-0 space-y-4">
+{% if request.query_params.get('content_saved') %}<p class="text-emerald-300 text-sm">Настройки антиспама сохранены.</p>{% endif %}
+<p class="text-gray-300 text-sm">Все фильтры изначально выключены. Проверяются только сообщения обычных участников в подключённой группе. Администраторы и боты исключены из проверки.</p>
+<form action="/moderation/content" method="post" class="space-y-4">
+<input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+<label class="flex gap-3 items-center bg-indigo-950/40 border border-indigo-800 rounded-lg p-4">
+<input type="checkbox" name="content_enabled" value="true" {{ 'checked' if moderation.content_enabled else '' }}>
+<span class="font-semibold">Включить антиспам (главный переключатель)</span>
+</label>
+<label class="flex gap-3 items-center bg-emerald-950/30 border border-emerald-800 rounded-lg p-4">
+<input type="checkbox" name="observe_only" value="true" {{ 'checked' if moderation.observe_only else '' }}>
+<span><strong class="block">🔎 Режим наблюдения — не удалять сообщения</strong><span class="text-xs text-gray-300">Бот будет фиксировать нарушения в журнале без удаления, предупреждений и блокировок. Рекомендуется для первоначального тестирования.</span></span>
+</label>
+<div class="grid md:grid-cols-2 gap-3">
+{% for field,title,explain in [
+('block_links','🔗 Ссылки','Удалять сообщения с URL и ссылками на сайты'),
+('block_invites','🚫 Приглашения','Удалять ссылки-приглашения в другие группы и каналы'),
+('block_forwards','↗️ Пересланные сообщения','Удалять сообщения, пересланные из других чатов'),
+('block_flood','💬 Флуд','Удалять сообщения сверх заданного лимита за промежуток времени'),
+('block_duplicates','📋 Повторяющийся текст','Удалять третье и последующие одинаковые текстовые сообщения'),
+('block_media','🖼 Медиа и файлы','Удалять фото, видео, документы, анимации и стикеры')
+] %}
+<label class="flex gap-3 items-start bg-gray-700/50 rounded-lg p-3">
+<input class="mt-1" type="checkbox" name="{{ field }}" value="true" {{ 'checked' if moderation[field] else '' }}>
+<span><strong class="block">{{ title }}</strong><span class="text-gray-400 text-sm">{{ explain }}</span></span>
+</label>
+{% endfor %}
+</div>
+<div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+<label class="block text-sm">Лимит сообщений во время флуда
+<input name="flood_limit" type="number" min="3" max="20" value="{{ moderation.flood_limit }}" class="mt-2 bg-gray-700 rounded-lg p-3 w-full"></label>
+<label class="block text-sm">Окно флуда, секунд
+<input name="flood_window_seconds" type="number" min="5" max="120" value="{{ moderation.flood_window_seconds }}" class="mt-2 bg-gray-700 rounded-lg p-3 w-full"></label>
+<label class="block text-sm">Окно повторов, секунд
+<input name="duplicate_window_seconds" type="number" min="15" max="600" value="{{ moderation.duplicate_window_seconds }}" class="mt-2 bg-gray-700 rounded-lg p-3 w-full"></label>
+<label class="block text-sm">Нарушений до ограничения
+<input name="warning_limit" type="number" min="1" max="10" value="{{ moderation.warning_limit }}" class="mt-2 bg-gray-700 rounded-lg p-3 w-full"></label>
+<label class="block text-sm">Ограничение отправки, минут
+<select name="mute_minutes" class="mt-2 bg-gray-700 rounded-lg p-3 w-full">
+{% for minutes,label in [(0,'Не ограничивать'),(1,'1 минута'),(5,'5 минут'),(15,'15 минут'),(30,'30 минут'),(60,'1 час'),(180,'3 часа'),(1440,'24 часа')] %}
+<option value="{{ minutes }}" {% if moderation.mute_minutes==minutes %}selected{% endif %}>{{ label }}</option>
+{% endfor %}
+</select>
+</label>
+</div>
+<div class="grid md:grid-cols-2 gap-3">
+<label class="block text-sm">Разрешённые домены
+<textarea name="allowed_domains" maxlength="1200" rows="4" placeholder="arutyun.me&#10;youtube.com&#10;t.me" class="mt-2 w-full rounded-lg p-3 bg-gray-700">{{ moderation.allowed_domains }}</textarea>
+<span class="block text-gray-400 text-xs mt-1">По одному домену в строке. Поддомены тоже разрешаются. Работает с фильтром ссылок.</span></label>
+<label class="block text-sm">Запрещённые слова и фразы
+<textarea name="blocked_words" maxlength="1200" rows="4" placeholder="Запрещённая фраза&#10;другое слово" class="mt-2 w-full rounded-lg p-3 bg-gray-700">{{ moderation.blocked_words }}</textarea>
+<span class="block text-gray-400 text-xs mt-1">По одному слову или фразе в строке. Пустое поле отключает фильтрацию слов.</span></label>
+</div>
+<label class="block text-sm">Доверенные участники (Telegram ID)
+<textarea name="trusted_users" rows="3" maxlength="1500" class="mt-2 w-full rounded-lg p-3 bg-gray-700" placeholder="123456789&#10;987654321">{{ moderation.trusted_users }}</textarea>
+<span class="block mt-1 text-xs text-gray-400">По одному числовому Telegram ID в строке, до 100 аккаунтов. На них не распространяется антиспам. Администраторы группы исключены автоматически.</span></label>
+<label class="flex items-center gap-3 text-sm"><input name="notify_user" type="checkbox" value="true" {{ 'checked' if moderation.notify_user else '' }}>Уведомлять участника в личном чате о причине удаления</label>
+<p class="text-xs text-amber-200">Если срок ограничения равен нулю, применяются только удаления и предупреждения в журнале. Временное ограничение потребует от бота права блокировать участников. Счётчик нарушений учитывает последние 24 часа; история сообщений для антифлуда хранится в памяти и сбрасывается после перезапуска.</p>
+<button type="submit" class="bg-indigo-600 hover:bg-indigo-500 rounded-lg px-5 py-3 font-semibold">Сохранить антиспам</button>
+</form>
+</div>
+</details>
+<section class="bg-gray-800 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
+<form method="get" action="/moderation/offenders" class="flex flex-wrap items-end gap-2 w-full">
+<label class="flex-1 min-w-48 text-sm">Открыть карточку участника по Telegram ID или найти нарушителя
+<input type="text" name="search" placeholder="Telegram ID, имя или @username" class="w-full bg-gray-700 rounded-lg p-3 mt-2"></label>
+<button class="bg-gray-700 hover:bg-gray-600 rounded-lg px-4 py-3">Найти</button>
+</form>
+<div><h2 class="font-semibold text-lg">👥 Управление участниками</h2><p class="text-sm text-gray-400 mt-1">Просмотр нарушителей, ограничения, исключения и карточки участников</p></div>
+<a href="/moderation/offenders" class="bg-indigo-600 hover:bg-indigo-500 rounded-lg px-4 py-3 font-semibold">Открыть список нарушителей →</a>
+<form method="get" action="/moderation/lookup" class="flex gap-2 flex-wrap items-end w-full">
+<label class="flex-1 min-w-44 text-sm">Открыть карточку любого участника по Telegram ID
+<input type="number" name="telegram_id" min="1" required placeholder="Telegram ID" class="w-full mt-2 bg-gray-700 rounded-lg p-3"></label>
+<button class="bg-gray-700 hover:bg-gray-600 rounded-lg px-4 py-3">Открыть карточку</button>
+</form>
+</section>
+<details id="manual-actions" class="bg-gray-800 border border-gray-700 rounded-xl overflow-hidden">
+<summary class="cursor-pointer select-none list-none p-5 font-semibold text-xl">🛡 Действия модераторов <span class="text-gray-400 float-right">⌄</span></summary>
+<div class="p-5 pt-0 space-y-3">
+<p class="text-gray-400 text-sm">Журнал ручных решений из панели с именем администратора, временем и результатом. Записи сохраняются даже после сброса предупреждений.</p>
+<div class="overflow-x-auto"><table class="w-full text-sm text-left"><thead><tr class="text-gray-400 border-b border-gray-700"><th class="py-2 pr-3">Дата</th><th class="pr-3">Администратор</th><th class="pr-3">Участник</th><th class="pr-3">Действие</th><th>Результат</th></tr></thead><tbody>
+{% for entry in manual_history %}
+<tr class="border-b border-gray-700"><td class="py-2 pr-3 whitespace-nowrap">{{ entry.created_at|tbilisi_time('%d.%m.%Y %H:%M') }}</td>
+<td class="pr-3">{{ entry.actor }}</td><td class="pr-3"><a class="text-blue-300 underline" href="/moderation/user/{{ entry.telegram_id }}">{{ entry.username or entry.telegram_id }}</a></td>
+<td class="pr-3">{{ {'mute':'Ограничение','unmute':'Снятие ограничения','reset':'Сброс предупреждений','trust_on':'Добавлен в доверенные','trust_off':'Убран из доверенных'}.get(entry.action,entry.action) }}</td>
+<td class="{{ 'text-emerald-300' if entry.status=='success' else 'text-amber-300' }}">{{ 'Выполнено' if entry.status=='success' else 'Ошибка' }}</td></tr>
+{% else %}<tr><td colspan="5" class="py-4 text-gray-400">Ручных действий пока не было.</td></tr>{% endfor %}
+</tbody></table></div>
+</div></details>
+<details id="moderation-history" class="bg-gray-800 border border-gray-700 rounded-xl overflow-hidden" {% if request.query_params.get('reset') %}open{% endif %}>
+<summary class="cursor-pointer select-none list-none p-5 flex items-center justify-between gap-2">
+<span class="font-semibold text-xl">📋 Журнал нарушений</span><span class="text-gray-400">⌄</span>
+</summary>
+<div class="p-5 pt-0 space-y-4">
+<div class="grid grid-cols-2 md:grid-cols-4 gap-2">
+<div class="bg-gray-700 rounded-lg p-3"><div class="text-xs text-gray-400">Удалено антиспамом</div><div class="font-semibold text-xl">{{ moderation_summary.deleted or 0 }}</div></div>
+<div class="bg-gray-700 rounded-lg p-3"><div class="text-xs text-gray-400">Ограничений</div><div class="font-semibold text-xl">{{ moderation_summary.muted or 0 }}</div></div>
+<div class="bg-gray-700 rounded-lg p-3"><div class="text-xs text-gray-400">Ошибок</div><div class="font-semibold text-xl">{{ moderation_summary.failed or 0 }}</div></div>
+<div class="bg-gray-700 rounded-lg p-3"><div class="text-xs text-gray-400">Участников за 7 дней</div><div class="font-semibold text-xl">{{ moderation_summary.users_7d or 0 }}</div></div>
+</div>
+{% if request.query_params.get('reset') %}<p class="text-emerald-300 text-sm">Предупреждения выбранного участника сброшены. История действий сохранена.</p>{% endif %}
+<form method="post" action="/moderation/reset" class="flex flex-wrap gap-2 items-end">
+<input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+<input type="hidden" name="confirm" value="RESET_WARNINGS">
+<label class="text-sm flex-1 min-w-48">Сбросить счётчик предупреждений по Telegram ID
+<input type="number" min="1" name="telegram_id" required class="bg-gray-700 rounded-lg p-3 mt-2 w-full" placeholder="Telegram ID участника"></label>
+<button class="bg-amber-700 hover:bg-amber-600 rounded-lg px-4 py-3" onclick="return confirm('Сбросить счётчик предупреждений этого участника?')">Сбросить</button>
+</form>
+<div class="overflow-x-auto"><table class="w-full text-left text-sm">
+<thead><tr class="text-gray-400 border-b border-gray-700"><th class="py-2 pr-3">Дата</th><th class="pr-3">Telegram ID</th><th class="pr-3">Причина</th><th>Действие</th></tr></thead><tbody>
+{% for event in moderation_history %}
+<tr class="border-b border-gray-700"><td class="py-2 pr-3 whitespace-nowrap">{{ event.created_at|tbilisi_time('%d.%m.%Y %H:%M') }}</td>
+<td class="pr-3 font-mono text-xs"><a href="/moderation/user/{{ event.telegram_id }}" class="underline text-blue-300">{{ event.telegram_id }}</a></td>
+<td class="pr-3">{{ {'link':'Ссылка','invite':'Приглашение','forward':'Пересылка','flood':'Флуд','duplicate':'Повтор','word':'Запрещённое слово','media':'Медиафайл','admin_reset':'Сброс'}.get(event.reason,event.reason) }}</td>
+<td>{{ {'deleted':'Удалено','failed':'Ошибка','muted':'Ограничен','observed':'Наблюдение','reset':'Сброс'}.get(event.action,event.action) }}</td></tr>
+{% else %}
+<tr><td colspan="4" class="py-4 text-gray-400">Нарушений пока нет.</td></tr>
+{% endfor %}
+</tbody></table></div>
+</div>
+</details>
+<details class="bg-gray-800 border border-gray-700 rounded-xl overflow-hidden">
+<summary class="cursor-pointer list-none select-none p-4 md:p-5 font-semibold text-lg">🔐 Права бота и ограничения <span class="text-gray-400 float-right">⌄</span></summary>
+<div class="p-5 pt-0 space-y-3 text-sm text-gray-300">
+<p>Для удаления сообщений бот должен быть администратором группы с правом <strong>«Удаление сообщений»</strong> (can_delete_messages). При отсутствии прав удаление не сработает и ошибка отобразится в счётчике.</p>
+<p>Эта функция не удаляет системные баннеры в личном интерфейсе Telegram, включая «Ваша заявка на вступление в канал принята» — они не являются обычными сообщениями группы и Telegram Bot API не предоставляет боту способа их удалить.</p>
+<p>Модерация работает только для новых сообщений, полученных ботом после включения. Старые записи и личные уведомления Telegram она не очищает.</p>
+</div>
+</details>
+</main></body></html>
